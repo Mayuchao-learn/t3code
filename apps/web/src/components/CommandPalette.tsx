@@ -9,6 +9,7 @@ import {
 import {
   DEFAULT_MODEL,
   type EnvironmentId,
+  type FilesystemBrowseEntry,
   type FilesystemBrowseResult,
   type ProjectId,
   ProviderInstanceId,
@@ -60,7 +61,6 @@ import {
   startNewThreadFromContext,
 } from "../lib/chatThreadActions";
 import {
-  appendBrowsePathSegment,
   canNavigateUp,
   ensureBrowseDirectoryPath,
   findProjectByPath,
@@ -1268,8 +1268,8 @@ function OpenCommandPaletteDialog(props: {
     await handleAddProject(cloneResult.value.cwd);
   }
 
-  function browseTo(name: string): void {
-    const nextQuery = appendBrowsePathSegment(query, name);
+  function browseTo(entry: FilesystemBrowseEntry): void {
+    const nextQuery = ensureBrowseDirectoryPath(entry.fullPath);
     setHighlightedItemValue(null);
     setQuery(nextQuery);
     setBrowseGeneration((generation) => generation + 1);

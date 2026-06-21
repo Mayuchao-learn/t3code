@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import type { Thread } from "../types";
 import {
+  buildBrowseGroups,
   buildThreadActionItems,
   filterCommandPaletteGroups,
+  type CommandPaletteActionItem,
   type CommandPaletteGroup,
 } from "./CommandPalette.logic";
 
@@ -161,5 +163,25 @@ describe("buildThreadActionItems", () => {
     });
 
     expect(items.map((item) => item.value)).toEqual(["thread:thread-active"]);
+  });
+});
+
+describe("buildBrowseGroups", () => {
+  it("passes the selected browse entry so callers can navigate by full path", async () => {
+    const browseTo = vi.fn();
+    const groups = buildBrowseGroups({
+      browseEntries: [{ name: "D:\\", fullPath: "D:\\" }],
+      browseQuery: "C:\\",
+      canBrowseUp: false,
+      upIcon: null,
+      directoryIcon: null,
+      browseUp: vi.fn(),
+      browseTo,
+    });
+
+    const item = groups[0]?.items[0] as CommandPaletteActionItem | undefined;
+    await item?.run();
+
+    expect(browseTo).toHaveBeenCalledWith({ name: "D:\\", fullPath: "D:\\" });
   });
 });

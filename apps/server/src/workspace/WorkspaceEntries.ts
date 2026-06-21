@@ -3,8 +3,10 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as RcMap from "effect/RcMap";
 import * as Schema from "effect/Schema";
@@ -18,10 +20,19 @@ import type {
   ProjectSearchEntriesResult,
 } from "@t3tools/contracts";
 import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
-import { isExplicitRelativePath, isWindowsAbsolutePath } from "@t3tools/shared/path";
+import {
+  isExplicitRelativePath,
+  isWindowsAbsolutePath,
+  isWindowsDrivePath,
+} from "@t3tools/shared/path";
 
 import * as WorkspacePaths from "./WorkspacePaths.ts";
 import * as WorkspaceSearchIndex from "./WorkspaceSearchIndex.ts";
+
+const WINDOWS_DRIVE_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+const WINDOWS_DRIVE_STAT_TIMEOUT_MS = 500;
+
+type BrowseDirectoryEntry = { readonly name: string; readonly fullPath: string };
 
 export class WorkspaceEntriesWindowsPathUnsupportedError extends Schema.TaggedErrorClass<WorkspaceEntriesWindowsPathUnsupportedError>()(
   "WorkspaceEntriesWindowsPathUnsupportedError",
@@ -107,6 +118,42 @@ function expandHomePath(input: string, path: Path.Path): string {
   return input;
 }
 
+function isWindowsDriveRootPath(value: string): boolean {
+  return isWindowsDrivePath(value) && /^[a-zA-Z]:[\\/]*$/u.test(value);
+}
+
+function normalizeWindowsDriveRoot(value: string): string {
+  return `${value.slice(0, 2).toUpperCase()}\\`;
+}
+
+const maybeReadWindowsDriveRoot = Effect.fn("WorkspaceEntries.maybeReadWindowsDriveRoot")(
+  function* (letter: string) {
+    const driveRoot = `${letter}:\\`;
+    const driveStat = yield* Effect.promise(() => NodeFSP.stat(driveRoot).catch(() => null)).pipe(
+      Effect.timeoutOption(Duration.millis(WINDOWS_DRIVE_STAT_TIMEOUT_MS)),
+    );
+    if (Option.isNone(driveStat) || driveStat.value === null || !driveStat.value.isDirectory()) {
+      return null;
+    }
+    return { name: driveRoot, fullPath: driveRoot };
+  },
+);
+
+const readWindowsDriveRoots = Effect.fn("WorkspaceEntries.readWindowsDriveRoots")(function* (
+  currentRoot: string,
+) {
+  const currentDriveRoot = normalizeWindowsDriveRoot(currentRoot);
+  const discovered = yield* Effect.all(WINDOWS_DRIVE_LETTERS.map(maybeReadWindowsDriveRoot), {
+    concurrency: "unbounded",
+  });
+  const entries = discovered.filter((entry): entry is BrowseDirectoryEntry => entry !== null);
+
+  if (entries.some((entry) => entry.fullPath === currentDriveRoot)) {
+    return entries;
+  }
+  return [{ name: currentDriveRoot, fullPath: currentDriveRoot }, ...entries];
+});
+
 const resolveBrowseTarget = Effect.fn("WorkspaceEntries.resolveBrowseTarget")(function* (
   input: FilesystemBrowseInput,
   path: Path.Path,
@@ -180,6 +227,7 @@ export const make = Effect.gen(function* () {
 
   const browse: WorkspaceEntries["Service"]["browse"] = Effect.fn("WorkspaceEntries.browse")(
     function* (input) {
+      const platform = yield* HostProcessPlatform;
       const resolvedInputPath = yield* resolveBrowseTarget(input, path);
       const endsWithSeparator = /[\\/]$/.test(input.partialPath) || input.partialPath === "~";
       const parentPath = endsWithSeparator ? resolvedInputPath : path.dirname(resolvedInputPath);
@@ -206,7 +254,10 @@ export const make = Effect.gen(function* () {
 
       const showHidden = endsWithSeparator || prefix.startsWith(".");
       const lowerPrefix = prefix.toLowerCase();
-      const entries: Array<{ readonly name: string; readonly fullPath: string }> = [];
+      const entries: BrowseDirectoryEntry[] = [];
+      if (platform === "win32" && isWindowsDriveRootPath(parentPath)) {
+        entries.push(...(yield* readWindowsDriveRoots(parentPath)));
+      }
       for (const dirent of dirents) {
         if (
           dirent.isDirectory() &&
