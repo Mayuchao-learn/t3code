@@ -288,10 +288,11 @@ export function buildBrowseGroups(input: {
   browseUp: () => void;
   browseTo: (entry: FilesystemBrowseEntry) => void;
 }): CommandPaletteGroup[] {
-  const items: CommandPaletteActionItem[] = [];
+  const driveItems: CommandPaletteActionItem[] = [];
+  const directoryItems: CommandPaletteActionItem[] = [];
 
   if (input.canBrowseUp) {
-    items.push({
+    directoryItems.push({
       kind: "action",
       value: "browse:up",
       searchTerms: [input.browseQuery, ".."],
@@ -305,7 +306,7 @@ export function buildBrowseGroups(input: {
   }
 
   for (const entry of input.browseEntries) {
-    items.push({
+    const item = {
       kind: "action",
       value: `browse:${entry.fullPath}`,
       searchTerms: [input.browseQuery, entry.fullPath, entry.name],
@@ -315,10 +316,21 @@ export function buildBrowseGroups(input: {
       run: async () => {
         input.browseTo(entry);
       },
-    });
+    } satisfies CommandPaletteActionItem;
+
+    if (/^[a-zA-Z]:[\\/]?$/.test(entry.name) && /^[a-zA-Z]:[\\/]?$/.test(entry.fullPath)) {
+      driveItems.push(item);
+    } else {
+      directoryItems.push(item);
+    }
   }
 
-  return [{ value: "directories", label: "Directories", items }];
+  const groups: CommandPaletteGroup[] = [];
+  if (driveItems.length > 0) {
+    groups.push({ value: "drives", label: "Drives", items: driveItems });
+  }
+  groups.push({ value: "directories", label: "Directories", items: directoryItems });
+  return groups;
 }
 
 export function getCommandPaletteMode(input: {

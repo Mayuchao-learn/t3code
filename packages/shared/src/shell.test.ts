@@ -472,14 +472,14 @@ effectIt.layer(NodeServices.layer)("resolveWindowsEnvironment", (it) => {
         ),
       ).toEqual({
         PATH: [
+          "C:\\Shell\\Bin",
+          "C:\\Windows\\System32",
           "C:\\Users\\testuser\\AppData\\Roaming\\npm",
           "C:\\Users\\testuser\\AppData\\Local\\Programs\\nodejs",
           "C:\\Users\\testuser\\AppData\\Local\\Volta\\bin",
           "C:\\Users\\testuser\\AppData\\Local\\pnpm",
           "C:\\Users\\testuser\\.bun\\bin",
           "C:\\Users\\testuser\\scoop\\shims",
-          "C:\\Shell\\Bin",
-          "C:\\Windows\\System32",
         ].join(";"),
       });
       expect(readEnvironment).toHaveBeenCalledTimes(1);
@@ -488,6 +488,38 @@ effectIt.layer(NodeServices.layer)("resolveWindowsEnvironment", (it) => {
         "node",
         expect.objectContaining({ env: expect.any(Object) }),
       );
+    }),
+  );
+
+  it.effect("does not let known CLI directories shadow existing PATH entries", () =>
+    Effect.gen(function* () {
+      const readEnvironment = vi.fn(() => ({ PATH: "C:\\Shell\\Bin;C:\\Windows\\System32" }));
+      const commandAvailable = vi.fn(() => Effect.succeed(true));
+
+      expect(
+        yield* withWindowsEnvironmentMocks(
+          resolveWindowsEnvironment({
+            PATH: "D:\\Node;C:\\Users\\testuser\\AppData\\Roaming\\npm",
+            APPDATA: "C:\\Users\\testuser\\AppData\\Roaming",
+            LOCALAPPDATA: "C:\\Users\\testuser\\AppData\\Local",
+            USERPROFILE: "C:\\Users\\testuser",
+          }),
+          readEnvironment,
+          commandAvailable,
+        ),
+      ).toEqual({
+        PATH: [
+          "C:\\Shell\\Bin",
+          "C:\\Windows\\System32",
+          "D:\\Node",
+          "C:\\Users\\testuser\\AppData\\Roaming\\npm",
+          "C:\\Users\\testuser\\AppData\\Local\\Programs\\nodejs",
+          "C:\\Users\\testuser\\AppData\\Local\\Volta\\bin",
+          "C:\\Users\\testuser\\AppData\\Local\\pnpm",
+          "C:\\Users\\testuser\\.bun\\bin",
+          "C:\\Users\\testuser\\scoop\\shims",
+        ].join(";"),
+      });
     }),
   );
 
@@ -520,13 +552,13 @@ effectIt.layer(NodeServices.layer)("resolveWindowsEnvironment", (it) => {
         PATH: [
           "C:\\Profile\\Node",
           "C:\\Windows\\System32",
+          "C:\\Shell\\Bin",
           "C:\\Users\\testuser\\AppData\\Roaming\\npm",
           "C:\\Users\\testuser\\AppData\\Local\\Programs\\nodejs",
           "C:\\Users\\testuser\\AppData\\Local\\Volta\\bin",
           "C:\\Users\\testuser\\AppData\\Local\\pnpm",
           "C:\\Users\\testuser\\.bun\\bin",
           "C:\\Users\\testuser\\scoop\\shims",
-          "C:\\Shell\\Bin",
         ].join(";"),
         FNM_DIR: "C:\\Users\\testuser\\AppData\\Roaming\\fnm",
         FNM_MULTISHELL_PATH: "C:\\Users\\testuser\\AppData\\Local\\fnm_multishells\\123",
@@ -563,10 +595,10 @@ effectIt.layer(NodeServices.layer)("resolveWindowsEnvironment", (it) => {
         ),
       ).toEqual({
         PATH: [
+          "C:\\Windows\\System32",
           "C:\\Users\\testuser\\AppData\\Roaming\\npm",
           "C:\\Users\\testuser\\.bun\\bin",
           "C:\\Users\\testuser\\scoop\\shims",
-          "C:\\Windows\\System32",
         ].join(";"),
         FNM_DIR: "C:\\Users\\testuser\\AppData\\Roaming\\fnm",
       });

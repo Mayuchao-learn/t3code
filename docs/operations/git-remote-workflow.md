@@ -48,7 +48,18 @@ pushes to `https://github.com/Mayuchao-learn/t3code.git`.
 
 ## If the Clone Started from the Personal Repository
 
-If a future checkout was cloned from the personal repository instead, reset both URLs:
+If a future checkout was cloned from the personal repository instead:
+
+```bash
+git clone https://github.com/Mayuchao-learn/t3code.git
+cd t3code
+```
+
+Git will set both fetch and push URLs to the personal repository by default. In that state,
+`git pull` reads from `https://github.com/Mayuchao-learn/t3code.git`, not from the upstream
+project.
+
+Reset the remote URLs before pulling new upstream changes:
 
 ```bash
 git remote set-url origin https://github.com/pingdotgg/t3code.git
@@ -61,4 +72,11 @@ Then verify with:
 ```bash
 git remote -v
 git branch -vv
+```
+
+The expected final remote configuration is:
+
+```text
+origin  https://github.com/pingdotgg/t3code.git (fetch)
+origin  https://github.com/Mayuchao-learn/t3code.git (push)
 ```

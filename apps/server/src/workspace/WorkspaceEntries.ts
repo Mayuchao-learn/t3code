@@ -118,10 +118,6 @@ function expandHomePath(input: string, path: Path.Path): string {
   return input;
 }
 
-function isWindowsDriveRootPath(value: string): boolean {
-  return isWindowsDrivePath(value) && /^[a-zA-Z]:[\\/]*$/u.test(value);
-}
-
 function normalizeWindowsDriveRoot(value: string): string {
   return `${value.slice(0, 2).toUpperCase()}\\`;
 }
@@ -140,9 +136,9 @@ const maybeReadWindowsDriveRoot = Effect.fn("WorkspaceEntries.maybeReadWindowsDr
 );
 
 const readWindowsDriveRoots = Effect.fn("WorkspaceEntries.readWindowsDriveRoots")(function* (
-  currentRoot: string,
+  currentPath: string,
 ) {
-  const currentDriveRoot = normalizeWindowsDriveRoot(currentRoot);
+  const currentDriveRoot = normalizeWindowsDriveRoot(currentPath);
   const discovered = yield* Effect.all(WINDOWS_DRIVE_LETTERS.map(maybeReadWindowsDriveRoot), {
     concurrency: "unbounded",
   });
@@ -255,7 +251,7 @@ export const make = Effect.gen(function* () {
       const showHidden = endsWithSeparator || prefix.startsWith(".");
       const lowerPrefix = prefix.toLowerCase();
       const entries: BrowseDirectoryEntry[] = [];
-      if (platform === "win32" && isWindowsDriveRootPath(parentPath)) {
+      if (platform === "win32" && endsWithSeparator && isWindowsDrivePath(parentPath)) {
         entries.push(...(yield* readWindowsDriveRoots(parentPath)));
       }
       for (const dirent of dirents) {

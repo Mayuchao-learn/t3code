@@ -18,7 +18,7 @@ import * as WorkspacePaths from "./WorkspacePaths.ts";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...actual, readdir: vi.fn(actual.readdir) };
+  return { ...actual, readdir: vi.fn(actual.readdir), stat: vi.fn(actual.stat) };
 });
 
 const TestLayer = Layer.empty.pipe(
@@ -84,6 +84,16 @@ const appendSeparator = (input: string) =>
       ? input
       : `${input}${platform === "win32" ? "\\" : "/"}`,
   );
+
+function isWindowsDriveRootEntry(entry: { readonly name: string; readonly fullPath: string }) {
+  return /^[a-zA-Z]:\\$/u.test(entry.name) && /^[a-zA-Z]:\\$/u.test(entry.fullPath);
+}
+
+function withoutWindowsDriveRootEntries(
+  entries: ReadonlyArray<{ readonly name: string; readonly fullPath: string }>,
+) {
+  return entries.filter((entry) => !isWindowsDriveRootEntry(entry));
+}
 
 it.layer(TestLayer, { excludeTestServices: true })("WorkspaceEntries", (it) => {
   afterEach(() => {
@@ -332,7 +342,9 @@ it.layer(TestLayer, { excludeTestServices: true })("WorkspaceEntries", (it) => {
           partialPath: `${cwdWithSeparator}.c`,
         });
 
-        expect(directoryResult.entries.map((entry) => entry.name)).toEqual([".config", "config"]);
+        expect(
+          withoutWindowsDriveRootEntries(directoryResult.entries).map((entry) => entry.name),
+        ).toEqual([".config", "config"]);
         expect(hiddenPrefixResult).toEqual({
           parentPath: cwd,
           entries: [{ name: ".config", fullPath: path.join(cwd, ".config") }],
@@ -387,7 +399,47 @@ it.layer(TestLayer, { excludeTestServices: true })("WorkspaceEntries", (it) => {
         const result = yield* workspaceEntries.browse({
           partialPath: yield* appendSeparator(cwd),
         });
-        expect(result).toEqual({ parentPath: cwd, entries: [] });
+        expect(result.parentPath).toBe(cwd);
+        expect(withoutWindowsDriveRootEntries(result.entries)).toEqual([]);
+      }),
+    );
+
+    it.effect("includes Windows drive roots while browsing a Windows directory", () =>
+      Effect.gen(function* () {
+        const hostPlatform = yield* HostProcessPlatform;
+        if (hostPlatform !== "win32") {
+          return;
+        }
+
+        const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+
+        vi.mocked(NodeFSP.stat).mockImplementation((async (target: unknown) => {
+          const pathText = String(target);
+          if (pathText === "C:\\" || pathText === "D:\\") {
+            return { isDirectory: () => true };
+          }
+          throw Object.assign(new Error("not found"), { code: "ENOENT" });
+        }) as typeof NodeFSP.stat);
+        vi.mocked(NodeFSP.readdir).mockResolvedValue([
+          {
+            name: "Users",
+            isDirectory: () => true,
+          },
+        ] as any);
+
+        const result = yield* workspaceEntries
+          .browse({
+            partialPath: "C:\\Users\\",
+          })
+          .pipe(Effect.provideService(HostProcessPlatform, "win32"));
+
+        expect(result.entries).toEqual(
+          expect.arrayContaining([
+            { name: "C:\\", fullPath: "C:\\" },
+            { name: "D:\\", fullPath: "D:\\" },
+            { name: "Users", fullPath: "C:\\Users\\Users" },
+          ]),
+        );
       }),
     );
   });

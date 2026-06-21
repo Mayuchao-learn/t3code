@@ -167,6 +167,28 @@ describe("buildThreadActionItems", () => {
 });
 
 describe("buildBrowseGroups", () => {
+  it("groups Windows drive roots separately from directories", () => {
+    const groups = buildBrowseGroups({
+      browseEntries: [
+        { name: "D:\\", fullPath: "D:\\" },
+        { name: "projects", fullPath: "C:\\Users\\me\\projects" },
+      ],
+      browseQuery: "C:\\Users\\me\\",
+      canBrowseUp: true,
+      upIcon: null,
+      directoryIcon: null,
+      browseUp: vi.fn(),
+      browseTo: vi.fn(),
+    });
+
+    expect(groups.map((group) => group.value)).toEqual(["drives", "directories"]);
+    expect(groups[0]?.items.map((item) => item.value)).toEqual(["browse:D:\\"]);
+    expect(groups[1]?.items.map((item) => item.value)).toEqual([
+      "browse:up",
+      "browse:C:\\Users\\me\\projects",
+    ]);
+  });
+
   it("passes the selected browse entry so callers can navigate by full path", async () => {
     const browseTo = vi.fn();
     const groups = buildBrowseGroups({
